@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeSight — Vision Safety Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#05070b;--panel:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+  --txt:#e9eef6;--mut:#7f8da1;--cy:#22d3ee;--vi:#8b5cf6;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;--sans:Inter,system-ui,Segoe UI,Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:
+    radial-gradient(1000px 500px at 85% -10%,rgba(139,92,246,.16),transparent 60%),
+    radial-gradient(900px 500px at -10% 0%,rgba(34,211,238,.12),transparent 55%),
+    linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px) 0 0/48px 48px,
+    linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px) 0 0/48px 48px,
+    var(--bg);
+  color:var(--txt);font-family:var(--sans);min-height:100vh;
+}
+.mono{font-family:var(--mono)}
+/* top bar */
+.top{display:flex;align-items:center;gap:16px;padding:12px 22px;border-bottom:1px solid var(--line);backdrop-filter:blur(10px);position:sticky;top:0;z-index:20;background:rgba(5,7,11,.7);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{width:30px;height:30px}
+.brand b{font-weight:700;letter-spacing:.04em}
+.brand small{display:block;color:var(--mut);font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;margin-top:-2px}
+.spacer{flex:1}
+.pill{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:.72rem;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:5px 11px;background:var(--panel)}
+.dot{width:7px;height:7px;border-radius:50%;background:#44546a}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.load{background:var(--warn);animation:blink 1s infinite}.dot.err{background:var(--bad)}
+@keyframes blink{50%{opacity:.3}}
+/* layout */
+main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);gap:18px;padding:18px 22px;max-width:1440px;margin:auto}
+@media(max-width:980px){main{grid-template-columns:1fr;padding:12px}}
+.glass{background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(8px)}
+/* stage */
+#stage{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;border:1px solid var(--line2);transition:border-color .3s,box-shadow .3s}
+#stage.alert{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad),0 0 40px rgba(248,113,113,.25) inset}
+canvas#c{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+video{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
+.br{position:absolute;width:22px;height:22px;border:2px solid var(--cy);opacity:.8;pointer-events:none}
+.br.tl{left:10px;top:10px;border-right:0;border-bottom:0}.br.tr{right:10px;top:10px;border-left:0;border-bottom:0}
+.br.bl{left:10px;bottom:10px;border-right:0;border-top:0}.br.brr{right:10px;bottom:10px;border-left:0;border-top:0}
+.tag{position:absolute;font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;background:rgba(5,7,11,.65);border:1px solid var(--line);padding:4px 9px;border-radius:6px}
+.tag.tl{left:40px;top:12px;color:var(--cy)}.tag.bl{left:40px;bottom:12px;color:#c7d2e0}.tag.tr{right:40px;top:12px}
+#banner{position:absolute;left:50%;top:44px;transform:translateX(-50%);max-width:92%;background:rgba(127,29,29,.88);border:1px solid var(--bad);color:#fff;padding:9px 18px;border-radius:10px;font-weight:600;font-size:.88rem;display:none;text-align:center;backdrop-filter:blur(6px)}
+#banner.ack{background:rgba(120,90,0,.88);border-color:var(--warn)}
+#idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;background:radial-gradient(circle at 50% 40%,rgba(34,211,238,.08),transparent 60%)}
+#idle h2{margin:0;font-size:1.15rem;font-weight:600}
+#idle p{margin:0;color:var(--mut);font-size:.85rem;max-width:440px;line-height:1.5}
+#prog{width:260px;height:4px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden;display:none}
+#prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),var(--vi));transition:width .3s}
+#progTxt{font-family:var(--mono);font-size:.72rem;color:var(--mut);min-height:1em}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+button{font-family:var(--sans);font-size:.85rem;font-weight:500;color:var(--txt);background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:9px 15px;cursor:pointer;transition:.15s}
+button:hover:not(:disabled){border-color:var(--cy);background:rgba(34,211,238,.08)}
+button.primary{background:linear-gradient(135deg,var(--cy),var(--vi));border:0;color:#04121a;font-weight:700}
+button.primary:hover:not(:disabled){filter:brightness(1.1);background:linear-gradient(135deg,var(--cy),var(--vi))}
+button:disabled{opacity:.4;cursor:default}
+.tog{font-family:var(--mono);font-size:.74rem;padding:7px 12px}
+.tog.on{border-color:var(--cy);color:var(--cy);background:rgba(34,211,238,.08)}
+kbd{font-family:var(--mono);font-size:.68rem;border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:1px 5px;color:var(--mut)}
+/* side */
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:12px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--mut);padding:8px}
+.tabs button.on{background:rgba(255,255,255,.08);color:var(--txt)}
+.panel{display:none;flex-direction:column;gap:14px}.panel.on{display:flex}
+.card{padding:16px}
+.card h3{margin:0 0 12px;font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);font-weight:600;display:flex;justify-content:space-between}
+.hero{display:flex;gap:16px;align-items:center}
+.gauge{width:128px;height:128px;flex:none}
+.g-bg{fill:none;stroke:rgba(255,255,255,.07);stroke-width:9}
+.g-arc{fill:none;stroke:var(--cy);stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .35s,stroke .35s}
+#gThr line{stroke:#fff;stroke-width:2.5}
+.gv{font-family:var(--mono);font-size:22px;font-weight:700;fill:var(--txt)}.gl{font-size:8px;letter-spacing:.2em;fill:var(--mut)}
+#badge{display:inline-block;font-family:var(--mono);font-weight:700;font-size:.95rem;letter-spacing:.06em;padding:6px 13px;border-radius:8px;border:1px solid}
+.DRESSED{color:var(--ok);background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.4)}
+.PARTIALLY{color:var(--warn);background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.4)}
+.NOT{color:var(--bad);background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.5)}
+.UNKNOWN{color:#9aa8bb;background:rgba(255,255,255,.05);border-color:var(--line2)}
+#reason{color:var(--mut);font-size:.8rem;line-height:1.45;margin-top:9px}
+.two{display:grid;grid-template-columns:120px 1fr;gap:16px;align-items:center}
+.bodymap{width:120px;height:auto}
+.bodymap *{fill:#14202e;stroke:rgba(255,255,255,.18);stroke-width:1;transition:fill .3s}
+.bodymap .unk{stroke-dasharray:3 3}
+.lbl{display:flex;justify-content:space-between;font-size:.74rem;color:var(--mut);margin:9px 0 4px;font-family:var(--mono)}
+.bar{height:6px;background:rgba(255,255,255,.07);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,var(--cy),var(--vi));transition:width .3s}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:var(--mono);font-size:.7rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.chip.ok{color:var(--ok);border-color:rgba(52,211,153,.35)}.chip.warn{color:var(--warn);border-color:rgba(251,191,36,.4)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:.84rem}.kv span:nth-child(odd){color:var(--mut)}.kv span:nth-child(even){font-family:var(--mono);font-size:.8rem}
+#spark{width:100%;height:64px;display:block}
+label.s{display:block;font-size:.8rem;color:var(--mut);margin:12px 0 4px}
+label.s b{color:var(--cy);font-family:var(--mono)}
+input[type=range]{width:100%;accent-color:var(--cy)}
+.chk{display:flex;gap:9px;align-items:center;font-size:.85rem;margin:9px 0}
+.chk input{accent-color:var(--cy)}
+#log{font-family:var(--mono);font-size:.72rem;max-height:300px;overflow:auto;color:var(--mut)}
+#log div{padding:5px 0;border-bottom:1px solid var(--line)}
+.note{font-size:.76rem;color:var(--mut);line-height:1.5}
+footer{max-width:1440px;margin:0 auto;padding:4px 22px 28px;color:var(--mut);font-size:.74rem;line-height:1.6}
+a{color:var(--cy)}
+dialog{background:#0c1119;color:var(--txt);border:1px solid var(--line2);border-radius:16px;max-width:520px;padding:24px}
+dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(4px)}
+dialog h2{margin:0 0 8px;font-size:1.1rem}dialog p,dialog li{color:var(--mut);font-size:.85rem;line-height:1.55}
+dialog ul{padding-left:18px;margin:8px 0 14px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" fill="none"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="8" stroke="url(#lg)" stroke-width="2"/><circle cx="16" cy="11" r="3.5" stroke="url(#lg)" stroke-width="2"/><path d="M9 25c0-4 3-7 7-7s7 3 7 7" stroke="url(#lg)" stroke-width="2" stroke-linecap="round"/></svg>
+    <div><b>SAFESIGHT</b><small>Vision safety console</small></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="pill"><span class="dot" id="mPose"></span>POSE</div>
+  <div class="pill"><span class="dot" id="mHand"></span>HANDS</div>
+  <div class="pill"><span class="dot" id="mSeg"></span>SEGMENTER</div>
+  <div class="pill"><span id="fps">0</span> FPS · <span id="lat">–</span> ms</div>
+  <button id="helpBtn" style="padding:6px 12px">?</button>
+</div>
+
+<main>
+  <section>
+    <div id="stage">
+      <canvas id="c" width="960" height="540"></canvas>
+      <video id="v" playsinline muted></video>
+      <div class="scan"></div>
+      <span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br brr"></span>
+      <span class="tag tl" id="tagLive">● STANDBY</span>
+      <span class="tag tr mono" id="tagMode">ON-DEVICE · NO UPLOAD</span>
+      <span class="tag bl" id="tagTel">–</span>
+      <div id="banner" role="alert" aria-live="assertive"></div>
+      <div id="idle">
+        <h2>Vision pipeline offline</h2>
+        <p>Pose + hand tracking with learned person/skin/clothes segmentation. Everything runs inside your browser — nothing is uploaded, recorded or stored.</p>
+        <div id="prog"><i></i></div><div id="progTxt"></div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="primary" id="start">Start camera</button>
+      <button id="stop" disabled>Stop</button>
+      <button id="recal" disabled>Recalibrate</button>
+      <button id="ack" disabled>Acknowledge</button>
+      <span class="spacer"></span>
+      <button class="tog on" id="tSkel">SKELETON</button>
+      <button class="tog" id="tSeg">SEGMENTS</button>
+      <button class="tog on" id="tPix">PRIVACY SHIELD</button>
+    </div>
+    <div class="note" style="margin-top:10px"><kbd>S</kbd> start/stop · <kbd>A</kbd> acknowledge · <kbd>K</kbd> skeleton · <kbd>G</kbd> segments · <kbd>?</kbd> help · hold an open palm for 1.2 s to acknowledge</div>
+  </section>
+
+  <div class="side">
+    <div class="tabs glass">
+      <button class="on" data-tab="p1">Overview</button>
+      <button data-tab="p2">Settings</button>
+      <button data-tab="p3">Audit log</button>
+    </div>
+
+    <div class="panel on" id="p1">
+      <div class="glass card">
+        <h3><span>Dress status</span><span id="qSummary">–</span></h3>
+        <div class="hero">
+          <svg class="gauge" viewBox="0 0 120 120">
+            <circle class="g-bg" cx="60" cy="60" r="52"/>
+            <circle class="g-arc" id="gArc" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7" transform="rotate(-90 60 60)"/>
+            <g id="gThr" transform="rotate(216 60 60)"><line x1="60" y1="3" x2="60" y2="15"/></g>
+            <text class="gv" id="gVal" x="60" y="63" text-anchor="middle">0.00</text>
+            <text class="gl" x="60" y="80" text-anchor="middle">EXPOSURE</text>
+          </svg>
+          <div><span id="badge" class="UNKNOWN">UNKNOWN</span><div id="reason">Waiting for camera.</div></div>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <h3><span>Region analysis</span><span>skin ÷ person pixels</span></h3>
+        <div class="two">
+          <svg class="bodymap" viewBox="0 0 120 220">
+            <circle cx="60" cy="20" r="14" style="fill:#1a2738"/>
+            <rect id="bmTorso" class="unk" x="38" y="40" width="44" height="70" rx="10"/>
+            <rect id="bmArmR" class="unk" x="14" y="42" width="18" height="74" rx="9"/>
+            <rect id="bmArmL" class="unk" x="88" y="42" width="18" height="74" rx="9"/>
+            <rect id="bmLegR" class="unk" x="39" y="114" width="20" height="96" rx="9"/>
+            <rect id="bmLegL" class="unk" x="61" y="114" width="20" height="96" rx="9"/>
+          </svg>
+          <div>
+            <div class="lbl" style="margin-top:0"><span>TORSO</span><span id="tTxt">–</span></div><div class="bar"><i id="tBar"></i></div>
+            <div class="lbl"><span>ARMS</span><span id="aTxt">–</span></div><div class="bar"><i id="aBar"></i></div>
+            <div class="lbl"><span>LEGS</span><span id="lTxt">–</span></div><div class="bar"><i id="lBar"></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <h3><span>Exposure timeline</span><span>last ~25 s</span></h3>
+        <canvas id="spark" width="560" height="128"></canvas>
+      </div>
+
+      <div class="glass card">
+        <h3><span>Validation &amp; input quality</span></h3>
+        <div class="chips">
+          <span class="chip" id="qLight">light</span>
+          <span class="chip" id="qDist">distance</span>
+          <span class="chip" id="qTorso">body</span>
+          <span class="chip" id="qOn">on-person</span>
+          <span class="chip" id="qRef">skin ref</span>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <h3><span>Telemetry</span></h3>
+        <div class="kv">
+          <span>Posture</span><span id="posture">–</span>
+          <span>Hands (validated)</span><span id="hands">0</span>
+          <span>Gesture</span><span id="gesture">–</span>
+          <span>Rejected objects</span><span id="rej">0</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="p2">
+      <div class="glass card">
+        <h3><span>Detection</span></h3>
+        <label class="s">Alert threshold <b id="thrVal">0.60</b> — higher means fewer alerts</label>
+        <input id="thr" type="range" min="0.4" max="0.85" step="0.01" value="0.6">
+        <label class="s">Hold time before alert <b id="holdVal">2.0 s</b></label>
+        <input id="hold" type="range" min="0" max="5" step="0.5" value="2">
+      </div>
+      <div class="glass card">
+        <h3><span>Response</span></h3>
+        <div class="chk"><input id="optSnd" type="checkbox" checked><label for="optSnd">Sound alert</label></div>
+        <div class="chk"><input id="optPix" type="checkbox" checked><label for="optPix">Privacy shield: pixelate person during alert</label></div>
+        <div class="chk"><input id="optSkel" type="checkbox" checked><label for="optSkel">Show skeleton &amp; hand overlay</label></div>
+        <div class="chk"><input id="optSeg" type="checkbox"><label for="optSeg">Show segmentation overlay (skin / clothes)</label></div>
+      </div>
+      <div class="glass card note">
+        <b style="color:var(--txt)">How detection works.</b> A learned segmentation model labels every pixel as background, hair, body-skin, face, clothes or accessories. Only pixels that belong to a person are measured, so walls, furniture and objects can never count as skin. A calibrated face-colour check then verifies the model's skin pixels.
+      </div>
+    </div>
+
+    <div class="panel" id="p3">
+      <div class="glass card">
+        <h3><span>Audit log</span><span>no images stored</span></h3>
+        <div id="log"></div>
+        <div class="controls">
+          <button id="expCsv">Export CSV</button><button id="expJson">Export JSON</button><button id="clr">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Probabilistic system for moderation, dress-code and safety research. Use only with the consent of everyone in view, and never as the sole basis for decisions about a person.
+  · <a href="https://github.com/Aditysai19/body-tracker">Source &amp; Python edition</a>
+</footer>
+
+<dialog id="consent">
+  <h2>Before you start</h2>
+  <p>SafeSight analyses your camera feed locally in this browser tab. No video, image or result leaves your device, and no frames are stored.</p>
+  <ul>
+    <li>Only run it with the consent of everyone in view.</li>
+    <li>Results are estimates and can be wrong — don't rely on them alone.</li>
+  </ul>
+  <div class="chk"><input id="agree" type="checkbox"><label for="agree">I understand and everyone in view has consented.</label></div>
+  <div class="controls"><button class="primary" id="go" disabled>Continue</button><button id="cancel">Cancel</button></div>
+</dialog>
+<dialog id="help">
+  <h2>SafeSight</h2>
+  <p><b>Pipeline:</b> camera → pose (33 pts) + hands (2×21) → person/skin/clothes segmentation → validation → region analysis → state machine → alert.</p>
+  <p><b>Fixes common failure modes:</b> objects counted as body parts (rejected by segmentation and on-person checks), skin-tone bias (face-calibrated colour verification), bad lighting (quality gate), flicker (smoothing + hysteresis).</p>
+  <div class="controls"><button class="primary" id="helpClose">Close</button></div>
+</dialog>
+
+<script type="module">
+import { PoseLandmarker, HandLandmarker, ImageSegmenter, FilesetResolver, DrawingUtils }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const M = "https://storage.googleapis.com/mediapipe-models";
+const POSE_MODEL = `${M}/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task`;
+const HAND_MODEL = `${M}/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task`;
+const SEG_MODEL  = `${M}/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite`;
+
+const $ = id => document.getElementById(id);
+const video = $("v"), canvas = $("c"), ctx = canvas.getContext("2d");
+const S = { thr: 0.6, hold: 2, pixel: true, sound: true, skel: true, seg: false };
+
+// ---------------- state ----------------
+let pose, hand, seg, drawer, stream, running = false, audio = null, consented = false;
+let ref = null;
+const sm = { torso: null, armL: null, armR: null, legL: null, legR: null, score: 0 };
+let level = "UNKNOWN", ndSince = null, safeSince = null;
+let alertActive = false, alertStart = 0, ackUntil = 0, lastBeep = 0, palmSince = null;
+let lastPose = null, lastHands = [], drawHands = [], poseValid = true, rejected = 0;
+let frameData = null, lm = null, maskData = null, mw = 0, mh = 0;
+const events = [], history = [];
+const AW = 320, AH = 180;
+const ac = document.createElement("canvas"); ac.width = AW; ac.height = AH;
+const actx = ac.getContext("2d", { willReadFrequently: true });
+const pc = document.createElement("canvas"), pctx = pc.getContext("2d");
+const mc = document.createElement("canvas"), mctx = mc.getContext("2d");
+
+// ---------------- UI helpers ----------------
+function log(type, detail = "") {
+  const e = { time: new Date().toISOString(), type, detail }; events.push(e);
+  const d = document.createElement("div");
+  d.textContent = `${e.time.slice(11, 19)}  ${type}${detail ? " · " + detail : ""}`;
+  $("log").prepend(d);
+}
+function download(name, text, mime) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("expJson").onclick = () => download("safesight-log.json", JSON.stringify(events, null, 2), "application/json");
+$("expCsv").onclick = () => download("safesight-log.csv", "time,type,detail\n" + events.map(e => [e.time, e.type, `"${e.detail.replace(/"/g, '""')}"`].join(",")).join("\n"), "text/csv");
+$("clr").onclick = () => { events.length = 0; $("log").innerHTML = ""; };
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === b.dataset.tab));
+});
+const dot = (id, st) => $(id).className = "dot " + st;
+const heat = v => v === null ? "#14202e" : `hsl(${Math.round(160 - 160 * Math.min(1, v))} 80% 52% / .9)`;
+function setChip(id, ok, text) { const e = $(id); e.className = "chip " + (ok ? "ok" : "warn"); e.textContent = text; }
+function setBadge(l, reason) {
+  const cls = l === "NOT DRESSED" ? "NOT" : l === "PARTIALLY COVERED" ? "PARTIALLY" : l;
+  $("badge").className = cls; $("badge").textContent = l; $("reason").textContent = reason || "";
+}
+function setBar(id, v) { $(id + "Bar").style.width = v === null ? "0%" : Math.round(v * 100) + "%"; $(id + "Txt").textContent = v === null ? "n/a" : Math.round(v * 100) + "%"; }
+function setPart(id, v) { const e = $(id); e.style.fill = heat(v); e.classList.toggle("unk", v === null); }
+function setGauge(score, thr) {
+  $("gArc").style.strokeDashoffset = 326.7 * (1 - score); $("gArc").style.stroke = heat(score);
+  $("gVal").textContent = score.toFixed(2); $("gThr").setAttribute("transform", `rotate(${thr * 360} 60 60)`);
+}
+function bindToggle(btn, key, cb) { $(btn).onclick = () => { S[key] = !S[key]; $(btn).classList.toggle("on", S[key]); cb?.(); }; }
+bindToggle("tSkel", "skel", () => $("optSkel").checked = S.skel);
+bindToggle("tSeg", "seg", () => $("optSeg").checked = S.seg);
+bindToggle("tPix", "pixel", () => $("optPix").checked = S.pixel);
+$("optSkel").onchange = e => { S.skel = e.target.checked; $("tSkel").classList.toggle("on", S.skel); };
+$("optSeg").onchange = e => { S.seg = e.target.checked; $("tSeg").classList.toggle("on", S.seg); };
+$("optPix").onchange = e => { S.pixel = e.target.checked; $("tPix").classList.toggle("on", S.pixel); };
+$("optSnd").onchange = e => S.sound = e.target.checked;
+$("thr").oninput = e => { S.thr = +e.target.value; $("thrVal").textContent = S.thr.toFixed(2); setGauge(sm.score, S.thr); };
+$("hold").oninput = e => { S.hold = +e.target.value; $("holdVal").textContent = S.hold.toFixed(1) + " s"; };
+$("recal").onclick = () => { ref = null; log("CALIBRATION", "skin reference reset"); };
+$("ack").onclick = () => acknowledge("button");
+$("helpBtn").onclick = () => $("help").showModal(); $("helpClose").onclick = () => $("help").close();
+$("agree").onchange = e => $("go").disabled = !e.target.checked;
+$("cancel").onclick = () => $("consent").close();
+$("go").onclick = () => { consented = true; $("consent").close(); startCamera(); };
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "s") (running ? $("stop") : $("start")).click();
+  else if (k === "a") $("ack").click(); else if (k === "k") $("tSkel").click();
+  else if (k === "g") $("tSeg").click(); else if (k === "?") $("helpBtn").click();
+});
+
+function beep() {
+  if (!S.sound || !audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = "square"; o.frequency.value = 880; g.gain.value = 0.05; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.25);
+}
+
+function drawSpark() {
+  const c = $("spark"), g = c.getContext("2d"), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "rgba(255,255,255,.08)"; g.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, H * i / 4); g.lineTo(W, H * i / 4); g.stroke(); }
+  g.setLineDash([6, 5]); g.strokeStyle = "rgba(248,113,113,.7)"; g.beginPath(); g.moveTo(0, H * (1 - S.thr)); g.lineTo(W, H * (1 - S.thr)); g.stroke(); g.setLineDash([]);
+  if (history.length < 2) return;
+  const step = W / 149, pts = history.map((v, i) => [(150 - history.length + i) * step, H - 4 - v * (H - 8)]);
+  const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, "#22d3ee"); grad.addColorStop(1, "#8b5cf6");
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  g.strokeStyle = grad; g.lineWidth = 2.5; g.stroke();
+  g.lineTo(pts.at(-1)[0], H); g.lineTo(pts[0][0], H); g.closePath(); g.fillStyle = "rgba(34,211,238,.1)"; g.fill();
+}
+
+// ---------------- model loading ----------------
+async function mk(fn, delegates) { for (const d of delegates) { try { return await fn(d); } catch (e) { console.warn(e); } } throw new Error("model failed"); }
+async function loadModels() {
+  $("prog").style.display = "block"; const bar = $("prog").firstElementChild; let done = 0;
+  const tick = t => { done++; bar.style.width = (done / 3 * 100) + "%"; $("progTxt").textContent = t; };
+  ["mPose", "mHand", "mSeg"].forEach(i => dot(i, "load"));
+  $("progTxt").textContent = "Loading vision runtime…";
+  const fs = await FilesetResolver.forVisionTasks(WASM);
+  const P = mk(d => PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: POSE_MODEL, delegate: d }, runningMode: "VIDEO", numPoses: 1 }), ["GPU", "CPU"])
+    .then(m => { pose = m; dot("mPose", "ok"); tick("Pose model ready"); }).catch(() => { dot("mPose", "err"); throw new Error("Pose model failed to load"); });
+  const H = mk(d => HandLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: HAND_MODEL, delegate: d }, runningMode: "VIDEO", numHands: 2 }), ["GPU", "CPU"])
+    .then(m => { hand = m; dot("mHand", "ok"); tick("Hand model ready"); }).catch(() => { dot("mHand", "err"); throw new Error("Hand model failed to load"); });
+  const G = mk(d => ImageSegmenter.createFromOptions(fs, { baseOptions: { modelAssetPath: SEG_MODEL, delegate: d }, runningMode: "VIDEO", outputCategoryMask: true, outputConfidenceMasks: false }), ["GPU", "CPU"])
+    .then(m => { seg = m; dot("mSeg", "ok"); tick("Segmenter ready"); }).catch(() => { seg = null; dot("mSeg", "err"); tick("Segmenter unavailable – colour fallback"); log("WARN", "segmenter unavailable, colour fallback (less reliable)"); });
+  await Promise.all([P, H, G]);
+}
+
+// ---------------- segmentation + sampling ----------------
+function runSeg(now) {
+  if (!seg) { maskData = null; return; }
+  try {
+    seg.segmentForVideo(video, now, r => {
+      const m = r.categoryMask; if (!m) return;
+      mw = m.width; mh = m.height; const a = m.getAsUint8Array();
+      if (!maskData || maskData.length !== a.length) maskData = new Uint8Array(a.length);
+      maskData.set(a);
+    });
+  } catch (e) { console.warn(e); }
+  if (S.seg && maskData) buildOverlay();
+}
+function buildOverlay() {
+  if (mc.width !== mw || mc.height !== mh) { mc.width = mw; mc.height = mh; }
+  const img = mctx.createImageData(mw, mh), d = img.data;
+  for (let i = 0; i < maskData.length; i++) {
+    const c = maskData[i], o = i * 4;
+    if (c === 2) { d[o] = 34; d[o + 1] = 211; d[o + 2] = 238; d[o + 3] = 120; }
+    else if (c === 4) { d[o] = 139; d[o + 1] = 92; d[o + 2] = 246; d[o + 3] = 100; }
+    else if (c === 5) { d[o] = 251; d[o + 1] = 191; d[o + 2] = 36; d[o + 3] = 80; }
+  }
+  mctx.putImageData(img, 0, 0);
+}
+const cls = (nx, ny) => maskData ? maskData[Math.min(mh - 1, Math.floor(ny * mh)) * mw + Math.min(mw - 1, Math.floor(nx * mw))] : -1;
+function color(nx, ny) {
+  const ix = Math.round(nx * (AW - 1)), iy = Math.round(ny * (AH - 1)), o = (iy * AW + ix) * 4;
+  const r = frameData[o], g = frameData[o + 1], b = frameData[o + 2];
+  return [0.299 * r + 0.587 * g + 0.114 * b, 128 + 0.5 * r - 0.418688 * g - 0.081312 * b, 128 - 0.168736 * r - 0.331264 * g + 0.5 * b];
+}
+function colourSkin(c) { return c[0] > 35 && c[1] > 135 && c[1] < 180 && c[2] > 85 && c[2] < 135; }
+// returns null (ignore) or {person, skin 0..1}
+function info(nx, ny) {
+  if (nx < 0 || ny < 0 || nx >= 1 || ny >= 1) return null;
+  const k = cls(nx, ny);
+  if (k === 3) return null;                                        // face: not part of body exposure
+  if (k === 0) return { person: false, skin: 0 };                  // background / object → never skin
+  const c = color(nx, ny);
+  if (k === 2) {                                                   // model says body-skin → verify by colour
+    if (ref) return { person: true, skin: Math.max(Math.abs(c[1] - ref.cr), Math.abs(c[2] - ref.cb)) <= 26 ? 1 : 0.35 };
+    return { person: true, skin: 1 };
+  }
+  if (k > 0) return { person: true, skin: 0 };                     // hair / clothes / accessories
+  return { person: true, skin: colourSkin(c) ? 1 : 0 };            // fallback without segmenter
+}
+function region(pts) {
+  let tot = 0, per = 0, sk = 0;
+  for (const [x, y] of pts) { const r = info(x, y); if (!r) continue; tot++; if (r.person) { per++; sk += r.skin; } }
+  return { cov: per >= 8 && per / tot >= 0.35 ? sk / per : null, onPerson: tot ? per / tot : 0 };
+}
+const vis = i => lm[i]?.visibility ?? 0;
+function segPts(i, j) {
+  if (vis(i) < 0.5 || vis(j) < 0.5) return [];
+  const W = video.videoWidth, H = video.videoHeight;
+  const ax = lm[i].x * W, ay = lm[i].y * H, bx = lm[j].x * W, by = lm[j].y * H, dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  if (len < 12) return [];
+  const nx = -dy / len, ny = dx / len, hw = len * 0.2, out = [];
+  for (let a = 0; a < 6; a++) { const t = 0.15 + a * 0.14; for (let s = -2; s <= 2; s++) { const o = s * hw / 2; out.push([(ax + dx * t + nx * o) / W, (ay + dy * t + ny * o) / H]); } }
+  return out;
+}
+function torsoPts() {
+  const L = lm[11], R = lm[12], HL = lm[23], HR = lm[24], out = [];
+  for (let u = 1; u <= 6; u++) for (let v = 1; v <= 6; v++) {
+    const uu = u / 7, vv = v / 7, tx = L.x + (R.x - L.x) * uu, ty = L.y + (R.y - L.y) * uu, bx = HL.x + (HR.x - HL.x) * uu, by = HL.y + (HR.y - HL.y) * uu;
+    out.push([tx + (bx - tx) * vv, ty + (by - ty) * vv]);
+  }
+  return out;
+}
+function updateRef() {
+  if (vis(0) < 0.6) return;
+  const n = lm[0], fw = (vis(7) > 0.3 && vis(8) > 0.3) ? Math.hypot(lm[7].x - lm[8].x, lm[7].y - lm[8].y) : 0.07, st = Math.max(0.004, fw * 0.12);
+  let cr = 0, cb = 0, c = 0;
+  for (let gx = -2; gx <= 2; gx++) for (let gy = -2; gy <= 2; gy++) {
+    const x = n.x + gx * st, y = n.y + gy * st; if (x < 0 || y < 0 || x >= 1 || y >= 1) continue;
+    if (maskData && cls(x, y) !== 3) continue;                       // only true face pixels calibrate the reference
+    const p = color(x, y); cr += p[1]; cb += p[2]; c++;
+  }
+  if (c < 10) return; cr /= c; cb /= c;
+  if (cr < 133 || cr > 185 || cb < 77 || cb > 135) return;
+  ref = ref ? { cr: ref.cr * 0.9 + cr * 0.1, cb: ref.cb * 0.9 + cb * 0.1 } : { cr, cb };
+}
+const mean = a => { const v = a.filter(x => x !== null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+const ema = (o, v) => v === null ? null : (o === null ? v : o * 0.7 + v * 0.3);
+
+// ---------------- gestures & posture ----------------
+function fingers(h) {
+  const d = (a, b) => Math.hypot((h[a].x - h[b].x) * video.videoWidth, (h[a].y - h[b].y) * video.videoHeight);
+  const e = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => d(t, 0) > d(p, 0) * 1.1), th = d(4, 17) > d(3, 17) * 1.1;
+  return { thumb: th, idx: e[0], mid: e[1], ring: e[2], pinky: e[3], n: e.filter(Boolean).length + (th ? 1 : 0) };
+}
+function gestureName(f) {
+  if (f.n === 5) return "Open palm"; if (f.n === 0) return "Fist"; if (f.thumb && f.n === 1) return "Thumbs up";
+  if (f.idx && f.mid && !f.ring && !f.pinky && !f.thumb) return "Peace"; if (f.idx && f.n === 1) return "Pointing"; return f.n + " fingers";
+}
+function postureOf() {
+  if ([11, 12, 23, 24].some(i => vis(i) < 0.5)) return "Upper body";
+  const s = { x: (lm[11].x + lm[12].x) / 2, y: (lm[11].y + lm[12].y) / 2 }, h = { x: (lm[23].x + lm[24].x) / 2, y: (lm[23].y + lm[24].y) / 2 };
+  const ang = Math.atan2(Math.abs(h.x - s.x) * video.videoWidth, Math.abs(h.y - s.y) * video.videoHeight) * 180 / Math.PI;
+  if (ang > 60) return "Lying";
+  const raised = vis(15) > 0.5 && vis(16) > 0.5 && lm[15].y < lm[11].y && lm[16].y < lm[12].y, tag = raised ? " · arms up" : "";
+  if (vis(25) > 0.5 && vis(26) > 0.5) { const torso = Math.max(0.01, h.y - s.y), km = (lm[25].y + lm[26].y) / 2; return (Math.abs(km - h.y) / torso < 0.45 ? "Sitting" : "Standing") + tag; }
+  return "Upper body" + tag;
+}
+function handOnPerson(h) { if (!maskData) return true; return [0, 5, 9, 13, 17].some(i => cls(h[i].x, h[i].y) > 0); }
+
+// ---------------- decision + alert ----------------
+function decide(score, torso) {
+  const hi = level === "NOT DRESSED" ? S.thr - 0.08 : S.thr;
+  const mid = (level === "PARTIALLY COVERED" || level === "NOT DRESSED") ? S.thr * 0.55 - 0.05 : S.thr * 0.55;
+  if (score >= hi && torso >= hi * 0.9) return "NOT DRESSED";
+  if (score >= mid) return "PARTIALLY COVERED";
+  return "DRESSED";
+}
+function acknowledge(src) { if (!alertActive) return; ackUntil = performance.now() / 1000 + 30; log("ACKNOWLEDGED", "via " + src); }
+function updateAlert(t) {
+  const want = ndSince !== null && (t - ndSince) >= S.hold;
+  if (want && !alertActive) { alertActive = true; alertStart = t; log("ALERT_START", `score ${sm.score.toFixed(2)}`); }
+  if (alertActive && !want && (safeSince === null || t - safeSince >= 1.0 || level === "UNKNOWN")) { alertActive = false; ackUntil = 0; log("ALERT_END", `${(t - alertStart).toFixed(1)}s`); }
+  const acked = t < ackUntil, b = $("banner");
+  b.style.display = alertActive ? "block" : "none"; b.className = acked ? "ack" : "";
+  b.textContent = acked ? "Alert acknowledged · content stays protected" : "⚠ SAFETY WARNING · person not appropriately dressed · content protected";
+  $("stage").classList.toggle("alert", alertActive && !acked); $("ack").disabled = !alertActive || acked;
+  $("tagLive").textContent = alertActive ? "● ALERT" : "● LIVE"; $("tagLive").style.color = alertActive ? "var(--bad)" : "var(--cy)";
+  if (alertActive && !acked && t - lastBeep > 3) { lastBeep = t; beep(); }
+}
+function unknown(reason, t) {
+  level = "UNKNOWN"; ndSince = null; setBadge("UNKNOWN", reason); $("qSummary").textContent = "no decision";
+  ["t", "a", "l"].forEach(k => setBar(k, null)); ["bmTorso", "bmArmL", "bmArmR", "bmLegL", "bmLegR"].forEach(i => setPart(i, null)); updateAlert(t);
+}
+
+function analyse(now) {
+  const t = now / 1000;
+  actx.drawImage(video, 0, 0, AW, AH); frameData = actx.getImageData(0, 0, AW, AH).data;
+  const s0 = performance.now(); runSeg(now); const segMs = performance.now() - s0;
+
+  // validate hands: must lie on a person (rejects objects)
+  rejected = 0; drawHands = lastHands.filter(h => handOnPerson(h) || (rejected++, false));
+  let g = "–", palm = false;
+  for (const h of drawHands) { const f = fingers(h); g = gestureName(f); if (f.n === 5) palm = true; }
+  $("hands").textContent = drawHands.length; $("gesture").textContent = drawHands.length ? g : "–";
+  if (palm) { palmSince ??= t; if (t - palmSince >= 1.2) { acknowledge("open palm"); palmSince = null; } } else palmSince = null;
+
+  lm = lastPose; poseValid = true;
+  if (!lm) { poseValid = true; $("rej").textContent = rejected; $("tagTel").textContent = "NO SUBJECT"; unknown("No person detected.", t); return; }
+
+  let sum = 0, n = 0; for (let i = 0; i < frameData.length; i += 64) { sum += 0.299 * frameData[i] + 0.587 * frameData[i + 1] + 0.114 * frameData[i + 2]; n++; }
+  const lum = sum / n;
+  const lightOK = lum > 45 && lum < 225, torsoOK = [11, 12, 23, 24].every(i => vis(i) >= 0.5), distOK = vis(11) > 0.5 && vis(12) > 0.5 && Math.abs(lm[11].x - lm[12].x) >= 0.12;
+  updateRef();
+  const post = postureOf(); $("posture").textContent = post;
+  setChip("qLight", lightOK, lightOK ? "light ok" : lum <= 45 ? "too dark" : "overexposed");
+  setChip("qDist", distOK, distOK ? "distance ok" : "move closer");
+  setChip("qTorso", torsoOK, torsoOK ? "torso in view" : "torso hidden");
+  setChip("qRef", !!ref, ref ? "skin calibrated" : "calibrating");
+  if (!lightOK || !torsoOK || !distOK) { $("rej").textContent = rejected; $("tagTel").textContent = post.toUpperCase(); unknown("Input quality too low to decide safely.", t); return; }
+
+  // identity validation: torso landmarks must sit on a segmented person
+  const tR = region(torsoPts());
+  setChip("qOn", !seg || tR.onPerson >= 0.4, seg ? (tR.onPerson >= 0.4 ? "on person" : "not on person") : "no segmenter");
+  if (seg && tR.onPerson < 0.4) { poseValid = false; rejected++; $("rej").textContent = rejected; $("tagTel").textContent = "REJECTED"; unknown("Tracked points are not on a person (object / false detection rejected).", t); return; }
+  $("rej").textContent = rejected;
+
+  const part = (...segs) => region(segs.flatMap(([i, j]) => segPts(i, j))).cov;
+  const raw = { torso: tR.cov, armL: part([11, 13], [13, 15]), armR: part([12, 14], [14, 16]), legL: part([23, 25], [25, 27]), legR: part([24, 26], [26, 28]) };
+  for (const k in raw) sm[k] = ema(sm[k], raw[k]);
+  const arms = mean([sm.armL, sm.armR]), legs = mean([sm.legL, sm.legR]);
+  setBar("t", sm.torso); setBar("a", arms); setBar("l", legs);
+  setPart("bmTorso", sm.torso); setPart("bmArmL", sm.armL); setPart("bmArmR", sm.armR); setPart("bmLegL", sm.legL); setPart("bmLegR", sm.legR);
+  if (sm.torso === null) { $("tagTel").textContent = post.toUpperCase(); unknown("Torso not measurable (occluded).", t); return; }
+
+  const parts = [[sm.torso, 0.5], [arms, 0.2], [legs, 0.3]].filter(p => p[0] !== null), ws = parts.reduce((a, p) => a + p[1], 0);
+  sm.score = parts.reduce((a, p) => a + p[0] * p[1], 0) / ws; setGauge(sm.score, S.thr);
+  history.push(sm.score); if (history.length > 150) history.shift(); drawSpark();
+
+  const prev = level; level = decide(sm.score, sm.torso);
+  setBadge(level, level === "DRESSED" ? "Clothing covers measured regions." : level === "PARTIALLY COVERED" ? "Some skin visible (e.g. sleeveless or shorts)." : "High skin exposure across torso and limbs.");
+  $("qSummary").textContent = `conf ${(Math.min(1, tR.onPerson) * 100).toFixed(0)}%`;
+  $("tagTel").textContent = `${post.toUpperCase()} · SEG ${segMs.toFixed(0)}ms`;
+  if (level !== prev) log("STATE", `${prev} → ${level} (${sm.score.toFixed(2)})`);
+  if (level === "NOT DRESSED") { ndSince ??= t; safeSince = null; } else { ndSince = null; safeSince ??= t; }
+  updateAlert(t);
+}
+
+// ---------------- render loop ----------------
+let lastVT = -1, lastAn = 0, frames = 0, fpsT = performance.now();
+function pixelate(x, y, w, h) {
+  x = Math.max(0, Math.floor(x)); y = Math.max(0, Math.floor(y)); w = Math.min(canvas.width - x, Math.ceil(w)); h = Math.min(canvas.height - y, Math.ceil(h));
+  if (w < 4 || h < 4) return; const f = 16, tw = Math.max(1, Math.round(w / f)), th = Math.max(1, Math.round(h / f));
+  pc.width = tw; pc.height = th; pctx.drawImage(canvas, x, y, w, h, 0, 0, tw, th);
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(pc, 0, 0, tw, th, x, y, w, h); ctx.imageSmoothingEnabled = true;
+}
+function loop() {
+  if (!running) return;
+  if (video.currentTime !== lastVT && video.readyState >= 2) {
+    lastVT = video.currentTime; const now = performance.now(), i0 = now;
+    const p = pose.detectForVideo(video, now), h = hand.detectForVideo(video, now);
+    lastPose = p.landmarks?.[0] || null; lastHands = h.landmarks || [];
+    const lat = performance.now() - i0;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const shield = alertActive && S.pixel && lastPose;
+    if (shield) {
+      const xs = lastPose.map(q => q.x), ys = lastPose.map(q => q.y), x0 = Math.min(...xs) - 0.05, x1 = Math.max(...xs) + 0.05, y0 = Math.min(...ys) - 0.05, y1 = Math.max(...ys) + 0.05;
+      pixelate(x0 * canvas.width, y0 * canvas.height, (x1 - x0) * canvas.width, (y1 - y0) * canvas.height);
+    }
+    if (S.seg && maskData && !shield) ctx.drawImage(mc, 0, 0, canvas.width, canvas.height);
+    if (S.skel) {
+      if (lastPose && poseValid) { drawer.drawConnectors(lastPose, PoseLandmarker.POSE_CONNECTIONS, { color: "#22d3ee", lineWidth: 3 }); drawer.drawLandmarks(lastPose.slice(11), { color: "#8b5cf6", radius: 3 }); }
+      for (const l of drawHands) { drawer.drawConnectors(l, HandLandmarker.HAND_CONNECTIONS, { color: "#fbbf24", lineWidth: 3 }); drawer.drawLandmarks(l, { color: "#fff", radius: 2 }); }
+    }
+    if (now - lastAn > 150) { lastAn = now; analyse(now); }
+    frames++; if (now - fpsT >= 1000) { $("fps").textContent = frames; $("lat").textContent = lat.toFixed(0); frames = 0; fpsT = now; }
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------------- start / stop ----------------
+async function startCamera() {
+  const btn = $("start"); btn.disabled = true; btn.textContent = "Loading…";
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (!pose) await loadModels();
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 960, height: 540, facingMode: "user" }, audio: false });
+    video.srcObject = stream; await video.play(); canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    drawer = new DrawingUtils(ctx); $("idle").style.display = "none"; running = true; lastVT = -1;
+    btn.textContent = "Running"; $("stop").disabled = false; $("recal").disabled = false;
+    $("tagLive").textContent = "● LIVE"; log("SESSION_START", seg ? "segmentation mode" : "colour fallback mode"); loop();
+  } catch (e) {
+    console.error(e); btn.disabled = false; btn.textContent = "Retry"; $("progTxt").textContent = "";
+    alert("Could not start: " + (e.message || e) + "\nAllow camera access and open the page over https.");
+  }
+}
+$("start").onclick = () => consented ? startCamera() : $("consent").showModal();
+$("stop").onclick = () => {
+  running = false; stream?.getTracks().forEach(t => t.stop()); alertActive = false; level = "UNKNOWN"; ndSince = null;
+  $("idle").style.display = "flex"; $("banner").style.display = "none"; $("stage").classList.remove("alert");
+  $("start").disabled = false; $("start").textContent = "Start camera"; $("stop").disabled = true; $("recal").disabled = true; $("ack").disabled = true;
+  $("tagLive").textContent = "● STANDBY"; $("tagLive").style.color = "var(--cy)"; setBadge("UNKNOWN", "Camera stopped."); log("SESSION_END");
+};
+setGauge(0, S.thr);
+</script>
+</body>
+</html>
